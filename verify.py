@@ -42,7 +42,7 @@ for folder, dirs, files in root.walk():
         f = folder / name
         assert not f.is_symlink() and f.is_file()
         observed.add(f.relative_to(root).as_posix())
-assert observed == expected and len(observed) == 21, "Source file set changed"
+assert observed == expected and len(observed) == 40, "Source file set changed"
 
 
 def digest(path):

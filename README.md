@@ -1,147 +1,161 @@
 # Family Data Hub Core
 
-Publish a small CSV or JSON dataset locally. Read the current snapshot and its
-source, replay the same input safely, and keep the last good version when an
-update fails. This preview runs on a trusted host. It has no hosted service,
-account system or external data feeds.
+Run your own small data hub on a laptop or in your Google Cloud project. Define
+a table, publish a CSV or JSON snapshot and query it from an MCP client or an
+HTTP application. Keep the last valid version through a bad upload or a restart.
 
-## Try it from source
+The service runs on Python 3.12. Use SQLite for local work and a dedicated
+Firestore database on [Cloud Run](docs/cloud-run.md). Each instance serves one
+trusted owner. Read and publication credentials are separate. MCP exposes
+four read-only tools. Data stays in the store you select.
 
-Use Python 3.12 on a POSIX host with SQLite 3.37 or newer. The examples use
-invented garden and rain observations. Run the checks from the root of a
-clean checkout. They need only the standard library.
+## Run the sample
 
-```sh
+Use a POSIX system with SQLite 3.37 or later. Run these commands in Bash from
+the repository root. Keep the environment and generated state outside the
+checkout. The installer downloads the pinned public dependencies.
+
+```bash
+set -euo pipefail
+umask 077
+WORK=$(mktemp -d)
+python3.12 -m venv "$WORK/venv"
+source "$WORK/venv/bin/activate"
+python -m pip install --only-binary=:all: --require-hashes -r service/requirements.txt
+python -m pip check
+export PYTHONPATH="$PWD/packages/dataset-pointer-core/src:$PWD/packages/dataset-hub-preview/src:$PWD"
+export PYTHONDONTWRITEBYTECODE=1
+PORT=$(python -c 'import socket
+with socket.socket() as s:
+    s.bind(("127.0.0.1", 0))
+    print(s.getsockname()[1])')
+export PORT HUB_DIR="$WORK/owner" HUB_STORE=sqlite HUB_HOSTS="127.0.0.1:$PORT"
+URL="http://$HUB_HOSTS"
+export HUB_CONFIG="$HUB_DIR/config.json"
+python -m service.setup deploy/registry.json "$HUB_DIR"
+python -m service &
+SERVER=$!
+trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+curl -qfsS --noproxy '*' --retry 10 --retry-connrefused --retry-delay 1 "$URL/health"
+kill -0 "$SERVER"
+python -m service.demo "$URL" "$HUB_DIR" --seed
+```
+
+Use the URL in `$URL` for this session. The sample publishes three invented rain observations over HTTP. The official
+MCP client lists the tools, selects northern samples and requests the first
+row. Expect `{"sample":"A","mm":7}`, a continuation cursor and provenance
+with sequence 1 and count 3. Omit `--seed` for read-only use. To check restart
+recovery in the same shell, run the following commands.
+
+```bash
+kill "$SERVER"
+wait "$SERVER" || true
+python -m service &
+SERVER=$!
+curl -qfsS --noproxy '*' --retry 10 --retry-connrefused --retry-delay 1 "$URL/health"
+kill -0 "$SERVER"
+python -m service.demo "$URL" "$HUB_DIR"
+```
+
+Keep the same directory if you want the store to persist. Stop the server
+before leaving the shell. For long-lived use, choose a private directory on
+stable storage before initialization. The setup command refuses to overwrite
+an existing directory. The sample keys grant access to every configured
+dataset. Give an MCP client only its read key. Never paste keys into a prompt,
+a URL, a source file or a client log.
+
+## Bring your own data
+
+1. Copy [the registry](deploy/registry.json) **outside** this checkout. Choose
+   opaque dataset, provider and feed names, a primary key and ordered columns
+   of type `str` or `int`. Use lowercase identifiers. The header order matters.
+2. Initialize a new owner directory with your registry. Each dataset has one
+   table named `rows`. A provider may supply distinct feeds. A trusted adapter
+   may implement `Provider.fetch(source)` in [the service](service/domain.py).
+   The supplied upload adapter accepts bytes and never follows a client URL.
+3. Use HTTPS outside loopback. Send `Authorization: Bearer <key>` on every data
+   call. The configuration contains SHA-256 digests of random 256-bit keys.
+   Narrow `read` and `publish` lists in each access entry as needed. An empty
+   or invalid configuration prevents startup. Changing bindings or schema on
+   existing data requires an explicit migration. Keep an original source copy.
+
+### API and MCP
+
+| Operation | HTTP | MCP |
+| --- | --- | --- |
+| Process liveness | GET `/health` | |
+| Allowed schemas, including empty feeds | GET `/v1/datasets` | `list_datasets` |
+| Schema and current source | GET `/v1/datasets/{dataset}` | `get_dataset` |
+| Version digest, sequence and count | GET `/v1/datasets/{dataset}/version` | `get_dataset_version` |
+| Read rows | GET or POST `/v1/datasets/{dataset}/tables/rows` | `query_dataset` |
+| Publish a snapshot | PUT `/v1/datasets/{dataset}/snapshot` | |
+
+Connect a Streamable HTTP client to `/mcp` with the read key in the HTTP
+authorization header. The [sample client](service/demo.py) accepts an optional
+identity token file for Cloud Run. Use only a trusted service origin you
+control. Clients must support setting headers. Browser origins are rejected.
+
+For HTTP GET, pass `limit` and `cursor` as query parameters. For HTTP POST,
+send the final three options below as JSON. MCP takes the full object.
+
+```json
+{
+  "dataset": "rain_lab",
+  "table": "rows",
+  "where": {"zone": "north"},
+  "select": ["sample", "mm"],
+  "limit": 1
+}
+```
+
+All filter values must match the column types exactly. Rows keep input order.
+Page size defaults to 20 and ranges from 1 to 100. Use `next_cursor` as
+`cursor` with the same filters and projection until it is null. A change to
+the snapshot or query invalidates a cursor. Restart from page one on conflict.
+A cursor is a position hint. Every request repeats authorization.
+
+On first upload send `If-None-Match: *`. To replace, supply the current
+64-character version in double quotes as `If-Match` and increase the sequence.
+For CSV send `Content-Type: text/csv` and `X-Sequence: 1` on the initial
+request. For JSON, omit that header and send an intact UTF-8 envelope with
+`Content-Type: application/json`. This example replays the sample CSV.
+
+```json
+{
+  "dataset":"rain_lab","provider":"demo_cloud","source":"gauge_blue","sequence":1,
+  "rows":[{"sample":"A","mm":7,"zone":"north"},{"sample":"B","mm":3,"zone":"south"},{"sample":"C","mm":11,"zone":"north"}]
+}
+```
+
+An identical replay succeeds even after a lost response. Read the current
+version before retrying a conflict. Missing preconditions yield 428, bad
+inputs 400, missing credentials 401, denied grants 403, missing snapshots 404,
+conflicts 409 and oversized uploads 413. Retry a 503 with bounded backoff.
+Queries read one current snapshot. Raw and normalized payloads each have a
+128 KiB limit. The digest covers normalized content, binding and sequence.
+It cannot authenticate the origin of a file. The host owns that responsibility.
+
+## Verify and operate
+
+```bash
 python3.12 -ISB verify.py
 python3.12 -ISB verify_recovery.py
+python -B -m unittest -v service.test_service
+# On a disposable Linux runner with Docker
+bash deploy/check.sh
 ```
 
-Expect 10 pointer, 11 ingestion and 12 SQLite tests to pass, followed by a
-separate interrupted-writer recovery check. The demos run automatically.
-No installation, credentials or network connection are needed.
-
-The garden example imports two rows, retries them as JSON and refuses an update
-with a duplicate primary key. The earlier row set and its source remain readable.
-To try your own schema, copy the example outside this verified directory before
-editing its columns, key and feed. Changes inside the tree intentionally invalidate
-the release manifest.
-
-- [Dataset Hub Preview](packages/dataset-hub-preview/README.md) defines schemas and maps providers to feeds. It accepts CSV or the original JSON bytes, checks grants, exposes verified snapshots and reports normalized provenance.
-- [Dataset Pointer Core](packages/dataset-pointer-core/README.md) validates the envelope and keys, identifies versions and decides replay, conflicts and conditional replacement. Both input formats use this package.
-
-A host supplies authenticated grants and an isolated store. Choose MemoryStore for
-one process or the SQLite reference for persistence across restarts. The host
-remains responsible for domain validation and evidence of the original file. Direct callers of
-the pointer library must check that stored sequences are integers before returning
-snapshots. Python treats True and 1 as equal. The higher-level Hub enforces this
-on both reads and writes.
-
-## A durable local store
-
-The optional [SQLite reference](reference/sqlite_store.py) runs on POSIX systems
-with Python 3.12 and SQLite 3.37 or newer. It implements the same Store interface
-as the in-memory example. The adapter and its tests live in this repository.
-The two locally built wheels contain the generic packages. The adapter has no external dependency.
-The [example](reference/demo.py) runs as part of verify.py.
-
-Give each owner a separate, trusted local directory with mode 0700. Call
-`SQLiteStore.create(directory)` once. Reopen the same file with
-`SQLiteStore(directory)`. The adapter uses an owner-only file and rejects
-an unrecognized schema, a missing file on reopen, links or shared permissions.
-The demo uses a temporary directory that disappears on exit. For persistent use,
-supply an existing private directory on local storage and keep it between runs.
-
-A writer acquires a SQLite transaction, inserts an absent dataset or replaces
-the exact expected version, and commits the payload and version together.
-A conflict leaves the previous snapshot unchanged. A StoreBusy exception
-means another connection held a lock. Reopen or reread before a bounded retry.
-Each dataset retains its current version only.
-
-The host authenticates the caller, selects the directory and issues grants.
-Route requests through Hub. Keep the underlying store, directory and grant
-creation inside trusted code. Never accept paths, grants or SQL from clients.
-Separate owner directories require host isolation. Other processes under the
-same operating-system account can access those files. The adapter cannot
-protect against a malicious local owner or a compromised host. It provides no
-encryption, remote service, backup, history, migration or multi-host locking.
-
-Run the optional restart check from the root with the following command.
-
-```sh
-python3.12 -ISB verify_recovery.py
-```
-
-It starts three short-lived Python processes in sequence against one new
-temporary database. The first commits version one. The second exits before
-its transaction commits. The last checks the original digest and replay,
-then commits and reopens version two. This tests process interruption on
-a local filesystem. It cannot establish recovery from a disk or power failure.
-
-## Reproduce the package check
-
-Use a separate empty build directory. Build each package with Python 3.12,
-uv 0.12.14, uv_build 0.12.14 and SOURCE_DATE_EPOCH=1704067200. Build offline,
-then rebuild each wheel from its matching source distribution. Compare bytes.
-Place just the two wheels and the two source archives in an empty directory.
-Pass that directory as the only argument to verify.py. It verifies source paths
-and hashes, archive members, wheel identity, the examples and all 33 contracts.
-
-Run this on the clean source export, outside any version-control checkout.
-Set `empty_dir` to the path of an empty directory, run
-`git archive HEAD | tar -xf - -C "$empty_dir"` and change to that directory.
-Use a machine with the stated build tools already available. The temporary
-output directory is printed so it can be inspected.
-
-```sh
-set -eu
-work=$(mktemp -d)
-export SOURCE_DATE_EPOCH=1704067200
-export UV_PYTHON_DOWNLOADS=never
-mkdir "$work"/out
-for package in packages/*; do
-    build="$work/$(basename "$package")"
-    uv build --offline --no-index --python "$(command -v python3.12)" \
-        --wheel --sdist --out-dir "$build" "$package"
-    mkdir "$build/unpacked"
-    python3.12 -ISB -m tarfile --filter data -e "$build"/*.tar.gz "$build/unpacked"
-    uv build --offline --no-index --python "$(command -v python3.12)" \
-        --wheel --out-dir "$build/again" "$build"/unpacked/*
-    cmp "$build"/*.whl "$build"/again/*.whl
-    cp "$build"/*.whl "$build"/*.tar.gz "$work/out/"
-done
-python3.12 -ISB verify.py "$work/out"
-printf '%s\n' "$work/out"
-```
-
-## Provenance and maintenance
-
-This source preview includes two Python packages and one optional reference
-adapter. The package directories are the source of truth. The ingestion
-package pins `dataset-pointer-core==0.1.0a2`. Both ingestion paths call
-the same engine. Hosts supply authentication, bindings and storage through
-the adapter interfaces. Keep application configuration, access rules and
-data outside this repository.
-
-[release-inputs.json](release-inputs.json) lists the SHA-256 of every other
-tracked file and four optional local build outputs. Only the source is
-distributed here. The package instructions assume locally built wheels.
-The source and archive checks compare each module byte for byte. For an
-independent integrity check, compare the manifest digest with a trusted
-copy from the intended commit before running any code.
-
-Change shared behavior in the package sources once. Update the package
-version and consuming pin together when the package changes. Run the
-contracts against the source and the rebuilt wheels. Review every added
-path and digest before updating the manifest. The workflow checks a clean
-checkout, rejects extra files and edited sources, and exercises interrupted
-publication. It does not build or upload distributions. Downstream adapters
-should pin the reviewed wheel digest and run the same contracts against it.
+The first two checks use only the standard library. They cover 33 contracts
+and a writer process interrupted before commit. The service suite adds HTTP,
+official MCP clients and grant isolation. The container suite uses an isolated
+Firestore emulator and replaces the running service before querying again.
+It creates no cloud resources. Read [design and maintenance](docs/architecture.md)
+and the [Cloud Run runbook](docs/cloud-run.md) before deploying.
 
 ## License
 
-The [MIT License](LICENSE) applies to all source and documentation in this
-repository. The two package directories retain their original bytes so
-the recorded builds can be reproduced. The earlier license-pending note
-in the pointer package README predates this release. The root MIT license
-supersedes that note. Include the copyright and permission notice with
-redistributed copies or substantial portions, including local builds.
+The [MIT License](LICENSE) covers all project source and documentation here.
+The two package directories retain the original bytes for reproducible builds.
+The license-pending note in the pointer package README predates the root
+license. The root license supersedes that note. Include it with redistributed
+copies or substantial portions. Runtime dependencies retain their own licenses.

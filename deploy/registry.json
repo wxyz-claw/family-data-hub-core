@@ -1,0 +1,9 @@
+[
+  {
+    "dataset": "rain_lab",
+    "provider": "demo_cloud",
+    "feed": "gauge_blue",
+    "key": "sample",
+    "columns": {"sample": "str", "mm": "int", "zone": "str"}
+  }
+]

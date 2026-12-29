@@ -41,3 +41,16 @@ jobs:
             echo 'Accepted modified source'
             exit 1
           fi
+
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify clean inputs
+        run: python3.12 -ISB verify.py
+      - name: Run the service, SDK clients and isolated Firestore emulator
+        run: bash deploy/check.sh
