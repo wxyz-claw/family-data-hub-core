@@ -33,16 +33,16 @@ for file in root.rglob("*"):
         if path == "service/requirements.txt":
             path = "requirements.txt"
         expected[path] = hashlib.sha256(file.read_bytes()).hexdigest()
-assert len(expected) == 11 and expected == json.loads(Path(sys.argv[2]).read_bytes())
-print("Runtime UID and all 11 application files match the approved input hashes")
+assert len(expected) == 12 and expected == json.loads(Path(sys.argv[2]).read_bytes())
+print("Runtime UID and all 12 application files match the approved input hashes")
 PY
 mkdir -p "$scratch/check"/{deploy,service,packages/dataset-pointer-core/tests}
 cp deploy/test.Dockerfile "$scratch/check/Dockerfile"
-cp service/{setup,demo,test_cloud,test_service}.py "$scratch/check/service"
+cp service/{setup,demo,test_cloud,test_service,test_oauth}.py "$scratch/check/service"
 cp deploy/{rain.csv,registry.json} "$scratch/check/deploy"
 cp packages/dataset-pointer-core/tests/test_contract.py "$scratch/check/packages/dataset-pointer-core/tests/"
 docker build -t hub-contracts:local "$scratch/check"
-docker run --network none --rm hub-contracts:local python -m unittest -v service.test_service
+docker run --network none --rm hub-contracts:local python -m unittest -v service.test_service service.test_oauth
 
 # Only copy ephemeral test keys into the client. The server receives the digest file.
 mkdir "$scratch/keys"

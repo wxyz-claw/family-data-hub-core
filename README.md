@@ -7,7 +7,12 @@ HTTP application. Keep the last valid version through a bad upload or a restart.
 The service runs on Python 3.12. Use SQLite for local work and a dedicated
 Firestore database on [Cloud Run](docs/cloud-run.md). Each instance serves one
 trusted owner. Read and publication credentials are separate. MCP exposes
-four read-only tools. Data stays in the store you select.
+four read-only tools. The service persists snapshots in the store you select.
+
+For browser-assisted owner sign-in, use the optional [OAuth reader](docs/oauth-reader.md)
+with a compatible external authorization server. It uses the same image and
+schemas. Its MCP endpoint accepts scoped access tokens and has no upload API.
+The private service and its IAM requirements remain unchanged.
 
 ## Run the sample
 
@@ -90,7 +95,7 @@ a URL, a source file or a client log.
 | Read rows | GET or POST `/v1/datasets/{dataset}/tables/rows` | `query_dataset` |
 | Publish a snapshot | PUT `/v1/datasets/{dataset}/snapshot` | |
 
-Connect a Streamable HTTP client to `/mcp` with the read key in the HTTP
+In private mode, connect a Streamable HTTP client to `/mcp` with the read key in the HTTP
 authorization header. The [sample client](service/demo.py) accepts an optional
 identity token file for Cloud Run. Use only a trusted service origin you
 control. Clients must support setting headers. Browser origins are rejected.
@@ -140,7 +145,7 @@ It cannot authenticate the origin of a file. The host owns that responsibility.
 ```bash
 python3.12 -ISB verify.py
 python3.12 -ISB verify_recovery.py
-python -B -m unittest -v service.test_service
+python -B -m unittest -v service.test_service service.test_oauth
 # On a disposable Linux runner with Docker
 bash deploy/check.sh
 ```

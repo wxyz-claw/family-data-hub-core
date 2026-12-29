@@ -16,7 +16,18 @@ def build(env):
     if not 1 <= port <= 65535:
         raise ValueError
     cloud = "K_SERVICE" in env
-    config = Config.model_validate(strict_json(Path(env["HUB_CONFIG"]).read_bytes()))
+    profile = env.get("HUB_MODE", "private")
+    raw = strict_json(Path(env["HUB_CONFIG"]).read_bytes())
+    reader = None
+    if profile == "oauth-reader":
+        from .oauth import OwnerReader, ReaderConfig
+
+        config = ReaderConfig.model_validate(raw)
+        reader = OwnerReader(config, set(env["HUB_HOSTS"].split(",")))
+    elif profile == "private":
+        config = Config.model_validate(raw)
+    else:
+        raise ValueError("Unrecognized service mode")
     if mode == "sqlite" and not cloud:
         from reference.sqlite_store import SQLiteStore
 
@@ -39,7 +50,7 @@ def build(env):
         raise ValueError
     hosts = set(env["HUB_HOSTS"].split(","))
     bind = "0.0.0.0" if cloud or env.get("HUB_CONTAINER") == "1" else "127.0.0.1"
-    return create_app(Datasets(config, store), hosts), bind, port
+    return create_app(Datasets(config, store), hosts, reader=reader), bind, port
 
 
 def main():

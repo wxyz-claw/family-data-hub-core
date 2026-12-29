@@ -6,7 +6,7 @@ RUN python -m pip install --disable-pip-version-check --no-cache-dir --only-bina
 COPY --chmod=444 packages/dataset-pointer-core/src/dataset_pointer_core/__init__.py /app/dataset_pointer_core/__init__.py
 COPY --chmod=444 packages/dataset-hub-preview/src/dataset_hub_preview/__init__.py /app/dataset_hub_preview/__init__.py
 COPY --chmod=444 reference/__init__.py reference/sqlite_store.py /app/reference/
-COPY --chmod=444 service/__init__.py service/__main__.py service/app.py service/cloud.py service/domain.py /app/service/
+COPY --chmod=444 service/__init__.py service/__main__.py service/app.py service/cloud.py service/domain.py service/oauth.py /app/service/
 COPY --chmod=444 LICENSE /app/LICENSE
 USER 10001:10001
 CMD ["python","-m","service"]

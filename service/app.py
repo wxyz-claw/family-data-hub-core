@@ -15,10 +15,10 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from .domain import Access, Batch, Conflict, Datasets, Page, strict_json
+from .domain import Batch, Conflict, Datasets, Page, Permissions, strict_json
 
 LIMIT = 128 * 1024
-_actor: ContextVar[Access] = ContextVar("actor")
+_actor: ContextVar[Permissions] = ContextVar("actor")
 
 
 def _error(exc):
@@ -152,7 +152,7 @@ async def _ingest(request, data, actor, name):
     return JSONResponse(result, headers={"ETag": '"' + result["version"] + '"'})
 
 
-def create_app(data: Datasets, hosts: set[str]):
+def create_app(data: Datasets, hosts: set[str], *, reader=None):
     if not hosts or not all(
         re.fullmatch(r"[a-z0-9.-]+(?::[0-9]{1,5})?", h) for h in hosts
     ):
@@ -203,7 +203,9 @@ def create_app(data: Datasets, hosts: set[str]):
 
     path = "/v1/datasets"
     inner.routes.extend(
-        [
+        reader.routes
+        if reader
+        else [
             Route(path, rest),
             Route(path + "/{dataset}", rest),
             Route(path + "/{dataset}/version", version),
@@ -229,16 +231,37 @@ def create_app(data: Datasets, hosts: set[str]):
             or "origin" in headers
         ):
             return await reply(403, {"error": "Untrusted host or origin"})
-        if scope["path"] == "/health" and scope["method"] == "GET":
-            return await reply(200, {"ok": True})
-        auth = headers.getlist("authorization")
-        actor = data.authenticate(auth[0]) if len(auth) == 1 else None
-        if actor is None:
-            return await reply(
-                401, {"error": "Unauthorized"}, {"WWW-Authenticate": "Bearer"}
-            )
-        if scope["path"] == "/mcp" and not actor.read:
-            return await reply(403, {"error": "Read required"})
+        if reader is not None:
+            if scope["path"] == reader.routes[0].path:
+                return await inner(scope, receive, send)
+            if scope["path"] != "/mcp":
+                return await reply(404, {"error": "Not found"})
+            auth = headers.getlist("authorization")
+            try:
+                actor = await reader.authenticate(scope) if len(auth) == 1 else None
+            except PermissionError:
+                return await reply(
+                    403,
+                    {"error": "Insufficient scope"},
+                    reader.challenge("insufficient_scope"),
+                )
+            if actor is None:
+                return await reply(
+                    401,
+                    {"error": "Unauthorized"},
+                    reader.challenge("invalid_token" if auth else None),
+                )
+        else:
+            if scope["path"] == "/health" and scope["method"] == "GET":
+                return await reply(200, {"ok": True})
+            auth = headers.getlist("authorization")
+            actor = data.authenticate(auth[0]) if len(auth) == 1 else None
+            if actor is None:
+                return await reply(
+                    401, {"error": "Unauthorized"}, {"WWW-Authenticate": "Bearer"}
+                )
+            if scope["path"] == "/mcp" and not actor.read:
+                return await reply(403, {"error": "Read required"})
 
         async def private(message):
             if message["type"] == "http.response.start":

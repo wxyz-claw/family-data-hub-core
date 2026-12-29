@@ -18,6 +18,7 @@ FILES = (
     "service/__main__.py",
     "service/app.py",
     "service/domain.py",
+    "service/oauth.py",
     "service/cloud.py",
 )
 

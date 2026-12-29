@@ -24,8 +24,7 @@ class Registration(Strict):
     columns: dict[str, Literal["int", "str"]] = Field(min_length=1, max_length=64)
 
 
-class Access(Strict):
-    sha256: str = Field(pattern="^[0-9a-f]{64}$")
+class Permissions(Strict):
     read: list[str]
     publish: list[str]
 
@@ -38,8 +37,15 @@ class Access(Strict):
         return grant
 
 
-class Config(Strict):
+class Access(Permissions):
+    sha256: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class Registry(Strict):
     datasets: list[Registration] = Field(min_length=1, max_length=32)
+
+
+class Config(Registry):
     access: list[Access] = Field(min_length=1, max_length=64)
 
 
@@ -77,7 +83,7 @@ class Provider(Protocol):
 
 
 class Datasets:
-    def __init__(self, config: Config, store: Store):
+    def __init__(self, config: Registry, store: Store):
         self.sources = {
             d.dataset: Source(d.dataset, d.provider, d.feed) for d in config.datasets
         }
@@ -89,7 +95,7 @@ class Datasets:
             for d in config.datasets
         )
         self.hub = Hub(Catalog(definitions, tuple(self.sources.values())), store)
-        self.access = config.access
+        self.access = config.access if isinstance(config, Config) else []
         if len({a.sha256 for a in self.access}) != len(self.access):
             raise ValueError("Repeated credential")
         for a in self.access:
@@ -107,7 +113,7 @@ class Datasets:
                 match = entry
         return match
 
-    def list(self, actor: Access) -> dict:
+    def list(self, actor: Permissions) -> dict:
         # Schema discovery costs no storage reads, including for unpublished feeds.
         return {"datasets": [self.describe(n) for n in self.sources if n in actor.read]}
 
@@ -122,7 +128,7 @@ class Datasets:
             "source": binding.source,
         }
 
-    def version(self, actor: Access, name: str) -> dict:
+    def version(self, actor: Permissions, name: str) -> dict:
         obj = self.hub.read(actor.grant(name, "read"), name)
         return {
             "dataset": name,
@@ -130,12 +136,12 @@ class Datasets:
             "provenance": obj.provenance() if obj else None,
         }
 
-    def get(self, actor: Access, name: str) -> dict:
+    def get(self, actor: Permissions, name: str) -> dict:
         version = self.version(actor, name)
         return {**self.describe(name), **version}
 
     def ingest(
-        self, actor: Access, name: str, provider: Provider, expected: str | None
+        self, actor: Permissions, name: str, provider: Provider, expected: str | None
     ) -> dict:
         grant = actor.grant(name, "publish")
         source = self.sources[name]
@@ -152,7 +158,7 @@ class Datasets:
             raise ValueError("Expected CSV with sequence or a JSON envelope")
         return snapshot.provenance()
 
-    def query(self, actor: Access, name: str, table: str, page: Page) -> dict:
+    def query(self, actor: Permissions, name: str, table: str, page: Page) -> dict:
         grant = actor.grant(name, "read")
         if table != "rows":
             raise ValueError("Unknown table")

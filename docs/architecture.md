@@ -55,12 +55,30 @@ values as untrusted data. The tests use both modern discovery and legacy
 initialization, verify that read and publish keys differ, and run concurrent
 clients with disjoint permissions.
 
-The Cloud Run service requires platform IAM plus an application credential.
+The private Cloud Run service requires platform IAM plus an application credential.
 A single administrative owner controls the service. A key represents a set of
 permissions, with no per-user identity or delegated login. Rotation requires
 a new configuration and process restart. Keep the trusted host and database
 dedicated. Other processes under the same operating-system identity can
 access local state. Local SQLite files have no application-level encryption.
+
+## Decision 4. Delegate owner sign-in
+
+An optional [OAuth reader](oauth-reader.md) runs the same query engine with
+a distinct identity, configuration and HTTPS audience. The official MCP SDK
+provides protected resource discovery and bearer authentication. The reader
+pins the issuer, public signing keys, owner and registered clients. It checks
+access-token type, exact audience, expiry and the read scope before installing
+request-local permissions. No REST routes are mounted. Configure its service
+account for document reads only. Keep the writer behind Cloud Run IAM.
+
+The authorization server handles login, consent, redirect validation, PKCE,
+refresh and grant revocation. The reader never exchanges authorization codes
+or accepts an identity token. Offline verification trades an issuer request
+on each tool call for a bounded delay after revocation. Test key rotation,
+client isolation, cutoff times, missing scope and renewed tokens with the
+synthetic issuer. Revisit the design if immediate revocation without a
+configuration rollout becomes a requirement.
 
 ## Maintenance and evidence
 

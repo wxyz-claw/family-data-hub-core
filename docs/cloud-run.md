@@ -61,7 +61,7 @@ consumers through a secure facility. The directory also holds an unused local
 SQLite database. Do not upload that database, the keys, or the working tree.
 For a persistent setup, store the client credentials in a secure durable place.
 
-## 2. Build from the 12 reviewed runtime inputs
+## 2. Build from the 13 reviewed runtime inputs
 
 The export command checks each selected file against the source manifest and
 rejects links. Only the exported directory goes to Docker. Keep build caches,
@@ -124,7 +124,7 @@ checks its own read or publish bearer in `Authorization`. The service accepts
 no browser Origin. The caller must support both headers and token renewal.
 Use workload identity in automation with the untagged base service URL as
 audience, including for tagged requests. No app key alone can invoke the cloud
-service. This preview has no delegated browser sign-in flow.
+service. For browser-assisted sign-in, see the separate [OAuth reader](oauth-reader.md).
 
 First check that a request without IAM fails with 401 or 403. Then run the
 following commands under the approved developer identity. Do not trace or log
