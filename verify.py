@@ -42,7 +42,7 @@ for folder, dirs, files in root.walk():
         f = folder / name
         assert not f.is_symlink() and f.is_file()
         observed.add(f.relative_to(root).as_posix())
-assert observed == expected and len(observed) == 43, "Source file set changed"
+assert observed == expected and len(observed) == 52, "Source file set changed"
 
 
 def digest(path):
@@ -63,7 +63,7 @@ assert len(sys.argv) in (1, 2)
 dist = Path(sys.argv[1]).absolute() if len(sys.argv) == 2 else None
 if dist:
     assert dist.is_dir() and not dist.is_symlink()
-    assert len(manifest["artifacts"]) == 4
+    assert len(manifest["artifacts"]) == 6
     assert {p.name for p in dist.iterdir()} == set(manifest["artifacts"])
     for filename, sha in manifest["artifacts"].items():
         f = dist / filename
@@ -109,7 +109,9 @@ def check(name, version, example, test):
         ]
         with tarfile.open(dist / (prefix + ".tar.gz")) as t:
             assert all(m.isfile() or m.isdir() for m in t)
-            dirs = ["examples", "src", "src/" + name, "tests"]
+            dirs = ["src", "src/" + name]
+            if test:
+                dirs.extend(["examples", "tests"])
             assert sorted(m.name for m in t if m.isdir()) == sorted(
                 [prefix] + [prefix + "/" + d for d in dirs]
             )
@@ -123,6 +125,11 @@ def check(name, version, example, test):
                     t.extractfile(prefix + "/" + path).read()
                     == (source / f).read_bytes()
                 )
+    if test is None:
+        # Optional dependency tests run in the separate reader image.
+        if dist:
+            print(name, "wheel and source archive verified")
+        return
     sys.path.insert(0, str(location))
     tests = source / "tests" / test
     suite = types.ModuleType(name + "_contracts")
@@ -141,6 +148,7 @@ def check(name, version, example, test):
     exec(compile(demo.read_bytes(), example, "exec"), {"__name__": "__main__"})
 
 
+check("hub_google_auth", "0.1.0.dev1", None, None)
 check("dataset_pointer_core", "0.1.0a2", "rain.py", "test_contract.py")
 check("dataset_hub_preview", "0.1.0.dev1", "garden.py", "test_hub.py")
 

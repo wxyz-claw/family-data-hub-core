@@ -124,7 +124,7 @@ checks its own read or publish bearer in `Authorization`. The service accepts
 no browser Origin. The caller must support both headers and token renewal.
 Use workload identity in automation with the untagged base service URL as
 audience, including for tagged requests. No app key alone can invoke the cloud
-service. For browser-assisted sign-in, see the separate [OAuth reader](oauth-reader.md).
+service. For browser-assisted sign-in, see the [direct Google preview](google-reader.md) or [external issuer reader](oauth-reader.md).
 
 First check that a request without IAM fails with 401 or 403. Then run the
 following commands under the approved developer identity. Do not trace or log
@@ -225,3 +225,30 @@ See [Cloud Run authentication](https://cloud.google.com/run/docs/authenticating/
 [Firestore database access](https://cloud.google.com/firestore/docs/manage-databases),
 [IAM permissions](https://cloud.google.com/firestore/docs/security/iam) and
 [Firestore pricing](https://firebase.google.com/docs/firestore/pricing).
+
+## Cloud Build preflight for an optional remote builder
+
+The documented local Buildx flow needs no Cloud Build API. If using Cloud
+Build in your own project, verify effective permissions before submitting
+a build. Keep the same reviewed archive and pin the result by digest.
+
+- Check the actual submitting account, project and region. Check
+  `cloudbuild.builds.create`, `cloudbuild.builds.get` and
+  `serviceusage.services.use` with the project's `testIamPermissions`
+  method. Check `iam.serviceAccounts.actAs` on the chosen build identity
+  with its own `testIamPermissions` method.
+- Configure a keyless build account on the build itself. Check source
+  object read permission on the temporary private bucket and Artifact
+  Registry upload and download on the target repository. Keep runtime
+  credentials and configuration out of the build.
+- Confirm that the project's Google-managed Cloud Build service agent
+  has `roles/cloudbuild.serviceAgent`. Check token access to the chosen
+  build account with Policy Troubleshooter. Allow IAM changes to propagate.
+  A successful upload only establishes access to staging. A generic
+  CreateBuild permission denial cannot identify the missing permission.
+  Before teardown, record only the denied method and permission from
+  authorized audit metadata when available. Avoid broad role grants.
+
+See [builder selection](https://docs.cloud.google.com/build/docs/securing-builds/configure-user-specified-service-accounts),
+[access propagation](https://docs.cloud.google.com/iam/docs/access-change-propagation)
+and [troubleshooting](https://docs.cloud.google.com/build/docs/troubleshooting).

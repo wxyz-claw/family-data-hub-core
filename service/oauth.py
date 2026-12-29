@@ -62,6 +62,13 @@ def _https(value):
     return url
 
 
+def challenge(origin, error=None):
+    value = f'Bearer resource_metadata="{origin}{METADATA}", scope="{SCOPE}"'
+    if error:
+        value += f', error="{error}"'
+    return {"WWW-Authenticate": value, "Cache-Control": "no-store"}
+
+
 class OwnerReader:
     def __init__(self, config: ReaderConfig, hosts: set[str]):
         self.policy = p = config.oauth
@@ -95,10 +102,7 @@ class OwnerReader:
         )
 
     def challenge(self, error=None):
-        value = f'Bearer resource_metadata="{self.origin}{METADATA}", scope="{SCOPE}"'
-        if error:
-            value += f', error="{error}"'
-        return {"WWW-Authenticate": value, "Cache-Control": "no-store"}
+        return challenge(self.origin, error)
 
     async def verify_token(self, token: str) -> AccessToken | None:
         if not token or len(token) > 16384:

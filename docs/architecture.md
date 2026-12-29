@@ -80,16 +80,39 @@ client isolation, cutoff times, missing scope and renewed tokens with the
 synthetic issuer. Revisit the design if immediate revocation without a
 configuration rollout becomes a requirement.
 
+## Decision 5. Separate direct Google login from the writer
+
+The optional [Google reader](google-reader.md) runs one embedded authorization
+server for a single pre-registered MCP client. The server uses FastMCP's
+Google provider, keeps the upstream identity scope separate from the MCP
+read scope and pins the owner subject and both audiences. Neither the
+external-issuer reader nor the writer loads this optional dependency set.
+
+The shared `hub-google-auth` package provides the exact request checks,
+atomic redemption and owner checks. An application supplies its own
+profile, owner policy and claim collection. Before changing this package,
+test all consumers with the same built wheel. Keep one implementation.
+A storage client-side read followed by an unconditional delete cannot
+enforce single use across replicas. The reader uses a Firestore create
+precondition on a digest before callback, code and refresh redemption.
+The SDK handles consent cookies and client PKCE. Rotation rechecks the
+owner and never retries token issuance.
+
+The optional image imports the same module bytes verified inside the
+wheel. Each SDK upgrade must repeat the synthetic client, expired access,
+consent binding, duplicate redemption, grant recovery and emulator tests.
+Review upstream hooks and the storage adapter before changing version pins.
+
 ## Maintenance and evidence
 
-The two package versions are frozen to preserve existing consumer hashes.
+The two original dataset package versions are frozen to preserve existing consumer hashes.
 Applications should consume the exact reviewed wheel or the matching source
 from a pinned commit. A future change to a package must update its version,
 consumer pins, dependency evidence and the shared adapter tests. Review
 existing behavior against the candidate with synthetic data before switching
 consumers. Do not fork the decision functions into host code.
 
-The source manifest includes every other tracked file and four expected
+The source manifest includes every other tracked file and six expected
 local outputs. Build products and credentials stay outside Git. Independently
 authenticate the release commit and manifest digest before executing checks.
 Review the file allowlist and every changed digest before updating the
@@ -109,6 +132,10 @@ uv pip compile --no-config --default-index https://pypi.org/simple \
   -o service/requirements.txt service/requirements.in
 ```
 
+For the optional image repeat the same command with
+`service/google-requirements.in` and `service/google-requirements.txt`.
+The independent lock keeps the base profile small.
+
 Run the source checks and isolated container job after updating the lock.
 The service image copies only the approved module files. The separate test
 image adds synthetic examples and tests. The emulator and service communicate
@@ -119,7 +146,7 @@ over an internal network without publishing host ports. CI never deploys.
 Use a separate empty build directory. Build each package with Python 3.12,
 uv 0.12.14, uv_build 0.12.14 and SOURCE_DATE_EPOCH=1704067200. Build offline,
 then rebuild each wheel from its matching source distribution. Compare bytes.
-Place just the two wheels and the two source archives in an empty directory.
+Place just the three wheels and the three source archives in an empty directory.
 Pass that directory as the only argument to verify.py. It verifies source paths
 and hashes, archive members, wheel identity, the examples and all 33 contracts.
 

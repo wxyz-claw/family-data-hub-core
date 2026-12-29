@@ -22,6 +22,30 @@ jobs:
         run: python3.12 -ISB verify.py
       - name: Check interrupted SQLite publication across processes
         run: python3.12 -ISB verify_recovery.py
+      - name: Reproduce wheels and source archives outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          export UV_PYTHON_DOWNLOADS=never SOURCE_DATE_EPOCH=1704067200
+          python3.12 -m venv "$work/tools"
+          echo 'uv==0.12.14 --hash=sha256:40a7bf0c79168692cb136dff50d7016093a608940bd9a059582d788494ad716b' > "$work/tool.txt"
+          "$work/tools/bin/python" -m pip install --only-binary=:all: --require-hashes -r "$work/tool.txt"
+          export PATH="$work/tools/bin:$PATH"
+          mkdir "$work/source" "$work/out"
+          git archive HEAD | tar -xf - -C "$work/source"
+          cd "$work/source"
+          for package in packages/*; do
+            build="$work/$(basename "$package")"
+            uv build --offline --no-index --wheel --sdist --out-dir "$build" "$package"
+            mkdir "$build/unpacked"
+            python3.12 -ISB -m tarfile --filter data -e "$build"/*.tar.gz "$build/unpacked"
+            uv build --offline --no-index --wheel --out-dir "$build/again" "$build"/unpacked/*
+            cmp "$build"/*.whl "$build"/again/*.whl
+            cp "$build"/*.whl "$build"/*.tar.gz "$work/out/"
+          done
+          python3.12 -ISB verify.py "$work/out"
       - name: Reject an unexpected file and a modified source
         shell: bash
         run: |

@@ -1,5 +1,8 @@
 # Owner sign-in for a read-only MCP endpoint
 
+For Google login without operating a separate issuer, see the optional
+[direct Google reader](google-reader.md).
+
 Use this profile when a Streamable HTTP client can open an authorization
 page and send a single OAuth bearer token. The existing [private service](cloud-run.md)
 keeps its application keys, Cloud Run IAM and upload API. Deploy a **second

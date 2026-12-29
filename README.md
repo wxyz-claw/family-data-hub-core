@@ -9,10 +9,17 @@ Firestore database on [Cloud Run](docs/cloud-run.md). Each instance serves one
 trusted owner. Read and publication credentials are separate. MCP exposes
 four read-only tools. The service persists snapshots in the store you select.
 
-For browser-assisted owner sign-in, use the optional [OAuth reader](docs/oauth-reader.md)
-with a compatible external authorization server. It uses the same image and
-schemas. Its MCP endpoint accepts scoped access tokens and has no upload API.
-The private service and its IAM requirements remain unchanged.
+For browser-assisted sign-in, choose one reader per client configuration.
+Both options expose the four read tools and keep uploads on the IAM-protected
+service.
+
+| Reader | Owner login | What to install |
+| --- | --- | --- |
+| [Direct Google preview](docs/google-reader.md) | Google Web OAuth client in your own project | Separate reader image and encrypted grant database |
+| [External issuer](docs/oauth-reader.md) | Your existing OAuth authorization server | The base image with pinned verification keys |
+
+The Google preview has synthetic SDK tests. Verify a real browser, Google
+consent, IAM and ingress on a disposable deployment before using personal data.
 
 ## Run the sample
 
@@ -160,7 +167,7 @@ and the [Cloud Run runbook](docs/cloud-run.md) before deploying.
 ## License
 
 The [MIT License](LICENSE) covers all project source and documentation here.
-The two package directories retain the original bytes for reproducible builds.
+The two original dataset package directories retain the original bytes for reproducible builds.
 The license-pending note in the pointer package README predates the root
 license. The root license supersedes that note. Include it with redistributed
 copies or substantial portions. Runtime dependencies retain their own licenses.

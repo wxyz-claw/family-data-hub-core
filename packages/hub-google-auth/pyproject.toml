@@ -1,0 +1,15 @@
+[project]
+name = "hub-google-auth"
+version = "0.1.0.dev1"
+description = "Shared Google authorization controls for owner-operated MCP readers"
+requires-python = ">=3.12"
+dependencies = [
+  "fastmcp-slim[server]==4.0.3",
+  "mcp==2.2.0",
+  "google-cloud-firestore>=2,<3",
+  "starlette>=1.0,<2",
+]
+
+[build-system]
+requires = ["uv_build==0.12.14"]
+build-backend = "uv_build"

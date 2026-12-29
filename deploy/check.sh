@@ -14,7 +14,8 @@ cleanup() {
 trap cleanup EXIT
 python3.12 -ISB deploy/context.py "$scratch/context"
 docker build --platform linux/amd64 -t hub-runtime:local "$scratch/context"
-docker run --read-only --network none --rm hub-runtime:local python -ISB -c '
+verify_image() {
+  docker run --read-only --network none --rm "$1" python -ISB -c '
 import hashlib, json, os
 from pathlib import Path
 assert os.getuid() == os.getgid() == 10001
@@ -22,7 +23,7 @@ files = list(Path(".").rglob("*"))
 assert not any(p.is_symlink() for p in files)
 print(json.dumps({p.as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in files if p.is_file()}))
 ' > "$scratch/observed"
-python3.12 -ISB - "$scratch/context" "$scratch/observed" <<'PY'
+  python3.12 -ISB - "$2" "$scratch/observed" "$3" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
@@ -30,12 +31,28 @@ expected = {}
 for file in root.rglob("*"):
     if file.is_file() and file.name != "Dockerfile":
         path = file.relative_to(root).as_posix().split("/src/")[-1]
-        if path == "service/requirements.txt":
+        if path in ("service/requirements.txt", "service/google-requirements.txt"):
             path = "requirements.txt"
         expected[path] = hashlib.sha256(file.read_bytes()).hexdigest()
-assert len(expected) == 12 and expected == json.loads(Path(sys.argv[2]).read_bytes())
-print("Runtime UID and all 12 application files match the approved input hashes")
+assert len(expected) == int(sys.argv[3]) and expected == json.loads(Path(sys.argv[2]).read_bytes())
+print("Runtime UID and",len(expected),"application files match the approved input hashes")
 PY
+}
+
+verify_image hub-runtime:local "$scratch/context" 12
+python3.12 -ISB deploy/context.py --google-reader "$scratch/google"
+docker build --platform linux/amd64 -t hub-reader:local "$scratch/google"
+verify_image hub-reader:local "$scratch/google" 11
+mkdir -p "$scratch/reader"/{deploy,service}
+cp service/{demo,test_google_reader,test_google_cloud}.py "$scratch/reader/service"
+cp deploy/{rain.csv,registry.json} "$scratch/reader/deploy"
+docker build -t reader-contracts:local -f - "$scratch/reader" <<'DOCKERFILE'
+FROM hub-reader:local
+COPY --chmod=444 deploy/ /app/deploy/
+COPY --chmod=444 service/ /app/service/
+DOCKERFILE
+docker run --network none --rm --read-only --tmpfs /tmp reader-contracts:local \
+  python -m unittest -v service.test_google_reader
 mkdir -p "$scratch/check"/{deploy,service,packages/dataset-pointer-core/tests}
 cp deploy/test.Dockerfile "$scratch/check/Dockerfile"
 cp service/{setup,demo,test_cloud,test_service,test_oauth}.py "$scratch/check/service"
@@ -81,6 +98,8 @@ else:
 '
 "${client[@]}" -e FIRESTORE_EMULATOR_HOST=emulator:8080 hub-contracts:local \
   python -m unittest -v service.test_cloud
+"${client[@]}" -e FIRESTORE_EMULATOR_HOST=emulator:8080 reader-contracts:local \
+  python -m unittest -v service.test_google_cloud
 start() {
   api=$(docker run -d --network "$network" --network-alias hub \
     --read-only --tmpfs /tmp -e PORT=8080 -e HUB_STORE=firestore \
