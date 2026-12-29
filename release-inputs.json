@@ -1,0 +1,30 @@
+{
+  "artifacts": {
+    "dataset_hub_preview-0.1.0.dev1-py3-none-any.whl": "03a1ac04eb2dc15e6a742414b2cbf2792ce019dad604dba1b55eb5483fcae0da",
+    "dataset_hub_preview-0.1.0.dev1.tar.gz": "152ff7498169899b3c1978ba53ef555d4b92d4d69bd82116aa0a66673599c2fb",
+    "dataset_pointer_core-0.1.0a2-py3-none-any.whl": "79dd351f42aa58439ec0e7d116781267f94cab6bb5d8b8b5849489daa4db4d13",
+    "dataset_pointer_core-0.1.0a2.tar.gz": "bb7a44d6beca2f22f98f6ca9bf7d402a58b4229ef4f9efef263e5f41da4c4029"
+  },
+  "sources": {
+    ".github/workflows/verify.yml": "043ec206db4b5e91b773acd1abd95f3d416320745658a853b53dca961e56cdca",
+    "LICENSE": "1dd2a49583f5f493f57378cf845530246c93a9b17e88f9a1dc5d20e87a6d0974",
+    "README.md": "a69f33777529111d85c6d77d19e719b3dbc3a4348fdb967e6e934a51d742a96e",
+    "packages/dataset-hub-preview/README.md": "aec92e4ab028d3a2b82ad159362070a52da4e97bd33078508d1edcff1b032afd",
+    "packages/dataset-hub-preview/examples/garden.py": "6fa13ec6f28b4ddbdebc72a19e718c48851841add7ad86a2d56737bd08103879",
+    "packages/dataset-hub-preview/pyproject.toml": "bafb85efe3027162efbe88250f819160f05752f04e3b405fa05cee733c8752e0",
+    "packages/dataset-hub-preview/src/dataset_hub_preview/__init__.py": "81eccd5df334095acbf2648e39f836faf7b59c0b66b33eb310afbc53808241b6",
+    "packages/dataset-hub-preview/tests/test_hub.py": "a5173d73fb6ce17e5bc4305b19969bd7c14bcea476b54f5b683fc2650fa3c14b",
+    "packages/dataset-pointer-core/README.md": "fa02858a9540ca64528050041e84099c48906eadc2a54d3831a145031457f024",
+    "packages/dataset-pointer-core/allowlist.json": "766aed358b2584caab78140514043d29ea854e69a8b8bc747d054df73896c158",
+    "packages/dataset-pointer-core/examples/rain.py": "7c17ab1e42e26c829c3ece0fdaa293e0d983b0b81914e2fec7dbc7672c224d33",
+    "packages/dataset-pointer-core/pyproject.toml": "b652da65c5051ffc724730285be3e50d4ad35702c49b8699b014fc56e898d296",
+    "packages/dataset-pointer-core/src/dataset_pointer_core/__init__.py": "c531b57e336200fade69c97d368ecbc2365518676817859a313312f239ff8802",
+    "packages/dataset-pointer-core/tests/test_contract.py": "8cb0616dd46892c3872155c5549de0056a9825afec7887977148e9a2b5bf5c6a",
+    "reference/__init__.py": "35bd1e192b4073028f227352283ff049537b7cc58cbbcf73398438687a14d3c8",
+    "reference/demo.py": "8763ef237e44f8f0356d9a8e62efa240304d2a337a984572ca8e98437afbfc35",
+    "reference/sqlite_store.py": "8d998fb21b784460c430ea2fa2f1adf6062185b939be17171b7d07db56d42277",
+    "reference/test_sqlite_store.py": "2807e71340d66cdd3f5767c95a48e37f3a5f727457f84b7a0189e5c0a0ac1f8a",
+    "verify.py": "1854f8c42900f3c25762d40520675726019b838d1a8e610e0d678ed067c8af26",
+    "verify_recovery.py": "b16e2c09c53491af3acd9e7e3ca7f72aac3dc736ac5f705e9b28c6d6f33332d8"
+  }
+}

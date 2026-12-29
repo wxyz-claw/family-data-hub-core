@@ -1,0 +1,43 @@
+{
+  "source": [
+    "README.md",
+    "allowlist.json",
+    "examples/rain.py",
+    "pyproject.toml",
+    "src/dataset_pointer_core/__init__.py",
+    "tests/test_contract.py"
+  ],
+  "wheel": [
+    "dataset_pointer_core-0.1.0a2.dist-info/METADATA",
+    "dataset_pointer_core-0.1.0a2.dist-info/RECORD",
+    "dataset_pointer_core-0.1.0a2.dist-info/WHEEL",
+    "dataset_pointer_core/__init__.py"
+  ],
+  "sdist": [
+    "dataset_pointer_core-0.1.0a2/PKG-INFO",
+    "dataset_pointer_core-0.1.0a2/README.md",
+    "dataset_pointer_core-0.1.0a2/allowlist.json",
+    "dataset_pointer_core-0.1.0a2/examples/rain.py",
+    "dataset_pointer_core-0.1.0a2/pyproject.toml",
+    "dataset_pointer_core-0.1.0a2/pyproject.toml.orig",
+    "dataset_pointer_core-0.1.0a2/src/dataset_pointer_core/__init__.py",
+    "dataset_pointer_core-0.1.0a2/tests/test_contract.py"
+  ],
+  "source_dirs": [
+    "examples",
+    "src",
+    "src/dataset_pointer_core",
+    "tests"
+  ],
+  "wheel_dirs": [
+    "dataset_pointer_core-0.1.0a2.dist-info/",
+    "dataset_pointer_core/"
+  ],
+  "sdist_dirs": [
+    "dataset_pointer_core-0.1.0a2",
+    "dataset_pointer_core-0.1.0a2/examples",
+    "dataset_pointer_core-0.1.0a2/src",
+    "dataset_pointer_core-0.1.0a2/src/dataset_pointer_core",
+    "dataset_pointer_core-0.1.0a2/tests"
+  ]
+}

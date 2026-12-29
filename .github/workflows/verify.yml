@@ -1,0 +1,43 @@
+name: Verify local core
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check source manifest, shared engine, examples and 33 contracts
+        run: python3.12 -ISB verify.py
+      - name: Check interrupted SQLite publication across processes
+        run: python3.12 -ISB verify_recovery.py
+      - name: Reject an unexpected file and a modified source
+        shell: bash
+        run: |
+          set -euo pipefail
+          copy=$(mktemp -d)
+          git archive HEAD | tar -xf - -C "$copy"
+          cd "$copy"
+          python3.12 -ISB verify.py
+          echo '# extra' > unexpected.txt
+          if python3.12 -ISB verify.py > /dev/null 2>&1; then
+            echo 'Accepted unexpected file'
+            exit 1
+          fi
+          unlink unexpected.txt
+          echo '# altered' >> reference/demo.py
+          if python3.12 -ISB verify.py > /dev/null 2>&1; then
+            echo 'Accepted modified source'
+            exit 1
+          fi
