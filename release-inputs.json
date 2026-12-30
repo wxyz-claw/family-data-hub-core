@@ -9,17 +9,17 @@
   },
   "sources": {
     ".github/workflows/verify.yml": "ff8a99eb56b9f790aa7d54f0e5759935b80bc26389124002421e8b54e0a1c196",
-    "Dockerfile": "4c911efb1e5852af774b2ac0e575f97869a46d35b4e5617864927d1683a2e773",
+    "Dockerfile": "6a681af0e36811dd285de42525e2216fde37b45c49d0ab8192ae4c57954112b7",
     "LICENSE": "1dd2a49583f5f493f57378cf845530246c93a9b17e88f9a1dc5d20e87a6d0974",
     "README.md": "4af44f96ca5a93b442cbda38908d4b7e84a6419190cd1f202d603a36fa36c3b1",
-    "deploy/check.sh": "1cc6a7e3db8ba288c91f018dbef3006f92954abf95a6efd5dcc441e954ee01e0",
+    "deploy/check.sh": "4d816b7fcf6e16a71488fbbd3125e65ad9a2411578d8fcf7ea3705a35f23fbbc",
     "deploy/context.py": "b2cf6a29930fd12370191921906c8508c7d6bcb2aaa63d048a162754477c6b5e",
-    "deploy/google.Dockerfile": "f53bc0fb03eaa87103b09581e7a3a38e1ee7dba1c650488e8649c27531f868c3",
+    "deploy/google.Dockerfile": "fcb43d85660ccefd85e2ab9df5c0da3cbb8092c55c689daeae6f3133428aa968",
     "deploy/rain.csv": "e8c6f04b8beb0702d6d35762c36922f5ec7a005241d8281f30eb2c9127e5aa24",
     "deploy/registry.json": "03b5481954b3edcca5c358edf937be0398687afdc5af0839495d331c7a9c0756",
-    "deploy/test.Dockerfile": "02d56627549620256b49e7f28e656e773f45b33c295e9952b0725bb1965af23f",
+    "deploy/test.Dockerfile": "240c5cd25092757fe0ba90ef97618d8f7b0229ed63d49364d7f8aaccdb9b65a4",
     "docs/architecture.md": "63d419b3c88b4a6b0955b7541456fac1b42f1a7287f48895398b6797040c7010",
-    "docs/cloud-run.md": "e3e21e69711d826cdd8186215aeda508e04ca45e0da2819f2467fc29298f8cd3",
+    "docs/cloud-run.md": "afea847b25535266d34fa5cea83d94aa65eb5d680b27fa3b31b3c942aed86117",
     "docs/google-reader.md": "c7cf7a0f473d5d27ec93c071a21982defc76c8a575b28500f2d20171d9181d23",
     "docs/oauth-reader.md": "cc10261e8190dbbf71f4524cd27caf062a4e12b95071e8562f7174eb841f7211",
     "packages/dataset-hub-preview/README.md": "aec92e4ab028d3a2b82ad159362070a52da4e97bd33078508d1edcff1b032afd",
@@ -57,7 +57,7 @@
     "service/test_google_reader.py": "c8f769ab8daaea9ca027d13dc6ead4098b96d05563e4d56561b0cdab1d84ddf9",
     "service/test_oauth.py": "ccc6b88d39bbc9f33464f3594cc593d3121d9c3f1e74b45baab65edb96e04e8d",
     "service/test_service.py": "a5cd3a883cc4f917e41a62d3569eb0df1d4c397fa4559de67dcd61f8961e3653",
-    "verify.py": "d21d893b0311f67fd253a84a7143db0318ae5d5f0d0010abe334ea9e9760da73",
+    "verify.py": "5500651a2b2d9dab183bcb00eab21548f6a1529244a456f0510aa00dca9c29cb",
     "verify_recovery.py": "b16e2c09c53491af3acd9e7e3ca7f72aac3dc736ac5f705e9b28c6d6f33332d8"
   }
 }

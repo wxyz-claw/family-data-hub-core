@@ -13,7 +13,31 @@ cleanup() {
 }
 trap cleanup EXIT
 python3.12 -ISB deploy/context.py "$scratch/context"
-docker build --platform linux/amd64 -t hub-runtime:local "$scratch/context"
+# In PRs, exercise the Docker 20.10 API against the runner's classic
+# builder when available. Main uses BuildKit for the same full smoke test.
+builder=(env DOCKER_BUILDKIT=1 docker)
+if [[ ${GITHUB_EVENT_NAME:-} == pull_request || ${HUB_TEST_LEGACY:-0} == 1 ]]; then
+  docker version --format 'Docker server {{.Server.Version}}, minimum API {{.Server.MinAPIVersion}}'
+  classic=(env DOCKER_BUILDKIT=0 DOCKER_API_VERSION=1.41 docker)
+  # This tiny negative control uses no base image, packages or network.
+  if "${classic[@]}" build --network none -f - "$scratch/context" >"$scratch/probe" 2>&1 <<'CONTROL'
+FROM scratch
+COPY --chmod=444 service/requirements.txt /app/requirements.txt
+CONTROL
+  then
+    echo "Classic builder unexpectedly accepted the BuildKit-only control" >&2
+    exit 1
+  elif grep -F 'the --chmod option requires BuildKit' "$scratch/probe"; then
+    echo "Reproduced classic COPY failure with API 1.41. Testing the portable runtime."
+    builder=("${classic[@]}")
+  elif [[ ${HUB_TEST_LEGACY:-0} != 1 ]] && grep -Eiq 'client version 1.41 is too old|legacy builder (has been|is) removed' "$scratch/probe"; then
+    echo "Classic builder unavailable on this runner. Using BuildKit."
+  else
+    cat "$scratch/probe" >&2
+    exit 1
+  fi
+fi
+"${builder[@]}" build --platform linux/amd64 -t hub-runtime:local "$scratch/context"
 verify_image() {
   docker run --read-only --network none --rm "$1" python -ISB -c '
 import hashlib, json, os
@@ -21,6 +45,9 @@ from pathlib import Path
 assert os.getuid() == os.getgid() == 10001
 files = list(Path(".").rglob("*"))
 assert not any(p.is_symlink() for p in files)
+for p in files:
+    if p.is_file():
+        assert p.stat().st_uid == 0 and p.stat().st_mode & 0o7777 == 0o444, p
 print(json.dumps({p.as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in files if p.is_file()}))
 ' > "$scratch/observed"
   python3.12 -ISB - "$2" "$scratch/observed" "$3" <<'PY'
@@ -35,21 +62,24 @@ for file in root.rglob("*"):
             path = "requirements.txt"
         expected[path] = hashlib.sha256(file.read_bytes()).hexdigest()
 assert len(expected) == int(sys.argv[3]) and expected == json.loads(Path(sys.argv[2]).read_bytes())
-print("Runtime UID and",len(expected),"application files match the approved input hashes")
+print("Runtime UID, root-owned mode 0444 and",len(expected),"application files match the approved input hashes")
 PY
 }
 
 verify_image hub-runtime:local "$scratch/context" 12
 python3.12 -ISB deploy/context.py --google-reader "$scratch/google"
-docker build --platform linux/amd64 -t hub-reader:local "$scratch/google"
+"${builder[@]}" build --platform linux/amd64 -t hub-reader:local "$scratch/google"
 verify_image hub-reader:local "$scratch/google" 11
 mkdir -p "$scratch/reader"/{deploy,service}
 cp service/{demo,test_google_reader,test_google_cloud}.py "$scratch/reader/service"
 cp deploy/{rain.csv,registry.json} "$scratch/reader/deploy"
+# Test layers inherit a non-root user. Normalize public fixture modes even
+# when the caller has a restrictive umask.
+find "$scratch/reader" -type f -exec chmod 0444 {} +
 docker build -t reader-contracts:local -f - "$scratch/reader" <<'DOCKERFILE'
 FROM hub-reader:local
-COPY --chmod=444 deploy/ /app/deploy/
-COPY --chmod=444 service/ /app/service/
+COPY deploy/ /app/deploy/
+COPY service/ /app/service/
 DOCKERFILE
 docker run --network none --rm --read-only --tmpfs /tmp reader-contracts:local \
   python -m unittest -v service.test_google_reader
@@ -58,6 +88,7 @@ cp deploy/test.Dockerfile "$scratch/check/Dockerfile"
 cp service/{setup,demo,test_cloud,test_service,test_oauth}.py "$scratch/check/service"
 cp deploy/{rain.csv,registry.json} "$scratch/check/deploy"
 cp packages/dataset-pointer-core/tests/test_contract.py "$scratch/check/packages/dataset-pointer-core/tests/"
+find "$scratch/check" -type f -exec chmod 0444 {} +
 docker build -t hub-contracts:local "$scratch/check"
 docker run --network none --rm hub-contracts:local python -m unittest -v service.test_service service.test_oauth
 
