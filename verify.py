@@ -53,6 +53,16 @@ for name, sha in manifest["sources"].items():
     assert digest(root / name) == sha, name
 
 
+# Keep runtime image inputs compatible with builders that lack Dockerfile
+# frontend extensions. The Linux job independently checks final modes and bytes.
+for recipe in ("Dockerfile", "deploy/google.Dockerfile", "deploy/test.Dockerfile"):
+    copies = [
+        line.split() for line in (root / recipe).read_text().splitlines()
+        if line.lstrip().upper().startswith("COPY ")
+    ]
+    assert copies and all(not line[1].startswith("--") for line in copies), recipe
+
+
 def block(event, args):
     if event.startswith(("socket.", "subprocess.", "os.exec", "os.spawn", "os.system")):
         raise AssertionError("External calls prohibited during replay")

@@ -63,6 +63,19 @@ For a persistent setup, store the client credentials in a secure durable place.
 
 ## 2. Build from the 13 reviewed runtime inputs
 
+Use Buildx for the commands below. Both runtime Dockerfiles use plain
+`COPY` and set file modes before switching to UID/GID 10001. This avoids
+the classic builder error `the --chmod option requires BuildKit`. Both
+images must still contain only root-owned, mode 0444 application files.
+
+On a disposable Linux host with the classic Docker builder and API 1.41,
+run `HUB_TEST_LEGACY=1 bash deploy/check.sh` to reproduce the old failure
+on a small offline control, then build the current images and exercise the
+Firestore emulator and MCP client. The complete suite needs network access
+for public images and wheels. It uses no cloud project. The API setting
+tests Docker 20.10 compatibility on the installed engine, without installing
+an obsolete daemon. Use `bash deploy/check.sh` for the normal BuildKit path.
+
 The export command checks each selected file against the source manifest and
 rejects links. Only the exported directory goes to Docker. Keep build caches,
 registry configuration and credentials outside that directory. Use a clean
