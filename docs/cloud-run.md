@@ -1,11 +1,33 @@
 # Cloud Run deployment and recovery
 
 These commands target a **fresh, dedicated project** under your control. They
-create chargeable resources. Read them first and set a budget alert. The
-automated test uses an emulator and cannot establish IAM, billing, regional
+create chargeable resources. Set a budget alert and a separate time and
+resource limit. Alerts alone do not stop spending.
+The automated test uses an emulator and cannot establish IAM, billing, regional
 availability or live durability. Use disposable synthetic data for the first
 deployment. This guide assumes Bash, Docker Buildx, a current Google Cloud CLI
 and the Python environment from the [quickstart](../README.md).
+
+## What the live test verified
+
+A one-time test used [public source `f1e59e1f`](https://github.com/wxyz-claw/family-data-hub-core/commit/f1e59e1f00c59eafa65c649e8b9268f1d24aaf27)
+in a disposable project. Cloud Build used the classic Docker builder
+to turn the 13-file export into an image. The test pinned the resulting image by digest,
+required Cloud Run IAM and used a dedicated named Firestore database.
+
+| Check | Observed result |
+| --- | --- |
+| Publish and query | The HTTP API accepted three synthetic rain observations. On the first revision the official MCP client listed four read tools and returned the expected row and a pagination cursor. The version and provenance matched the HTTP response. |
+| Reject a malformed update | HTTP 400. The preceding version remained readable. |
+| Enforce access | Anonymous access returned 403. A valid IAM caller without an app key received 401. The read key could not publish and the publish key could not call MCP. Both returned 403. |
+| Change revisions | Two revisions used the same image. Cloud Run recorded 100% of traffic on the second revision despite a client timeout. |
+
+**Limits of the test.** The CLI timed out while switching traffic. The test
+ended before an MCP query on the second revision or a rollback to the first.
+Browser OAuth was outside its scope. The temporary project was shut down.
+The Buildx commands below are an alternative to the remote build used in
+the test. The tagged rehearsal and recovery steps are instructions for your
+own environment.
 
 ## 1. Choose an isolation boundary
 
@@ -16,8 +38,11 @@ folder and project IAM. Stop if public principals, broad invoker rights or
 unintended database access apply. Use a separate administrator for provisioning.
 The runtime needs no project-wide editor, registry writer or service account
 keys. The deployer must be able to act as the runtime account and deploy
-revisions. The builder needs write access only to the chosen image repository.
-Use a supported common region.
+revisions. Limit image uploads to the chosen repository.
+Use a supported common region. Before deploying, inspect the default Compute
+service account for automatic Editor access. In a fresh project, resolve any
+unnecessary grants with the project administrator. Recheck effective IAM
+after changes propagate. Do not grant broader roles to work around a delay.
 
 ```bash
 set -euo pipefail
@@ -162,8 +187,10 @@ python -m service.demo "$URL" "$OWNER" --identity-file "$WORK/identity" --seed
 python -m service.demo "$URL" "$OWNER" --identity-file "$WORK/identity"
 ```
 
-The first call conditionally creates the invented sample. The second must read
-the same digest. The service health endpoint is a process check. An authenticated
+Run `--seed` once against an empty sample database. It publishes over HTTP
+before the MCP read. Record the returned `dataset_version` and `provenance`.
+All subsequent probes omit `--seed` and must return the same values.
+The service health endpoint is a process check. An authenticated
 version read also verifies database access. Confirm IAM policy and a denied
 unapproved identity separately. Check the caller cannot publish with its read
 key. Check structured query results and review logs for unexpected sensitive
@@ -182,34 +209,91 @@ changes. Refresh the developer ID token if it expires.
 describe_hub() {
   gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" "$@"
 }
-OLD=$(describe_hub --format='json(status.traffic)' | python3.12 -ISB -c '
+# With no argument, print the sole serving revision if there are no tags.
+# Otherwise verify the expected serving revision and optional candidate tag.
+check_route() {
+  describe_hub --format='json(metadata.generation,status.observedGeneration,status.conditions,status.traffic)' |
+    python3.12 -ISB -c '
 import json, sys
-routes = json.load(sys.stdin)["status"]["traffic"]
+obj = json.load(sys.stdin)
+status = obj["status"]
+assert int(obj["metadata"]["generation"]) == int(status["observedGeneration"])
+assert any(c["type"] == "Ready" and c["status"] == "True" for c in status["conditions"])
+routes = status["traffic"]
 live = [r for r in routes if r.get("percent", 0)]
-assert len(live) == 1 and live[0]["percent"] == 100 and not any(r.get("tag") for r in routes)
-print(live[0]["revisionName"])')
-deploy_hub --no-traffic --tag candidate --revision-suffix "test-$(date +%s)"
-NEW=$(describe_hub --format='value(status.latestReadyRevisionName)')
-test -n "$NEW"
+assert len(live) == 1 and live[0]["percent"] == 100
+revision = live[0]["revisionName"]
+assert revision and (not sys.argv[1] or revision == sys.argv[1])
+tags = [(r["tag"], r["revisionName"], r["url"]) for r in routes if r.get("tag")]
+expected = [("candidate", sys.argv[2], sys.argv[3])] if sys.argv[2] else []
+assert tags == expected
+print(revision)' "${1:-}" "${2:-}" "https://candidate---$HOST"
+}
+OLD=$(check_route)
+SUFFIX="test-$(date +%s)"
+NEW="$SERVICE-$SUFFIX"
 test "$NEW" != "$OLD"
-describe_hub --format='json(status.traffic)' | python3.12 -ISB -c '
-import json, sys
-routes = json.load(sys.stdin)["status"]["traffic"]
-assert any(r.get("revisionName")==sys.argv[1] and r.get("percent")==100 for r in routes)
-assert any(r.get("tag")=="candidate" and r.get("revisionName")==sys.argv[2] and r.get("url")==sys.argv[3] for r in routes)' "$OLD" "$NEW" "https://candidate---$HOST"
+deploy_hub --no-traffic --tag candidate --revision-suffix "$SUFFIX"
+check_route "$OLD" "$NEW"
 python -m service.demo "https://candidate---$HOST" "$OWNER" --identity-file "$WORK/identity"
+```
+
+Compare the tagged read with the original sample before proceeding. Keep
+`OLD` and `NEW` in your deployment record. Stop if another operator is
+changing the service. Use only one traffic change at a time.
+
+```bash
 switch_to() {
   gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" \
     --to-revisions="$1=100"
 }
 switch_to "$NEW"
+check_route "$NEW" "$NEW"
 python -m service.demo "$URL" "$OWNER" --identity-file "$WORK/identity"
-# Rehearse rollback, then verify the previous revision reads the same snapshot.
+```
+
+After the untagged MCP query confirms the same version and provenance,
+rehearse rollback on the disposable service. Verify the previous revision
+again before removing the candidate tag.
+
+```bash
+check_route "$NEW" "$NEW"
 switch_to "$OLD"
+check_route "$OLD" "$NEW"
 python -m service.demo "$URL" "$OWNER" --identity-file "$WORK/identity"
+```
+
+Only after a successful comparison, remove the tag and verify the final route.
+
+```bash
 gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" \
   --remove-tags=candidate
+check_route "$OLD"
 ```
+
+### If a traffic change times out
+
+Stop issuing changes. A client deadline can expire while Cloud Run finishes
+the update. The service request timeout flag does not control the CLI wait.
+Retain the original revision names. If the shell exited under `set -e`,
+restore the variables and function definitions without rerunning setup,
+seeding or deployment. Inspect the current state with this read-only command.
+
+```bash
+gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+  --format='yaml(metadata.generation,status.observedGeneration,status.conditions,status.traffic)'
+```
+
+- If the generations differ, readiness is pending or traffic is split,
+  repeat only the read within your time limit. On failure, unexpected tags
+  or an unresolved deadline, stop and inspect the deployment operation.
+- When the intended revision has 100% and is ready, run the corresponding
+  `check_route` and the untagged read-only MCP probe. Compare version and
+  provenance. Do not repeat the traffic change or infer a successful query
+  from the routing record.
+- If the previous route remains, confirm that the operation ended and that
+  no other change is running before deciding whether to retry. Record
+  rollback as verified only after the old route and its MCP read both pass.
 
 Check the tag resolves to the expected revision and the verified hostname
 before sending credentials. Rollback changes traffic only. It cannot restore
@@ -248,12 +332,17 @@ a build. Keep the same reviewed archive and pin the result by digest.
 - Check the actual submitting account, project and region. Check
   `cloudbuild.builds.create`, `cloudbuild.builds.get` and
   `serviceusage.services.use` with the project's `testIamPermissions`
-  method. Check `iam.serviceAccounts.actAs` on the chosen build identity
+  method. If a quota project is configured, verify `serviceusage.services.use`
+  on that project too. Confirm the active principal and enabled APIs, then
+  repeat the checks after IAM propagation. Check `iam.serviceAccounts.actAs` on the chosen build identity
   with its own `testIamPermissions` method.
 - Configure a keyless build account on the build itself. Check source
   object read permission on the temporary private bucket and Artifact
   Registry upload and download on the target repository. Keep runtime
-  credentials and configuration out of the build.
+  credentials and configuration out of the build. For Cloud Logging, give
+  the dedicated builder only the additional Logs Writer role in the build
+  project. Keep diagnostics to step names and error categories. Never print
+  tokens, environment dumps or input data. Remove temporary grants after use.
 - Confirm that the project's Google-managed Cloud Build service agent
   has `roles/cloudbuild.serviceAgent`. Check token access to the chosen
   build account with Policy Troubleshooter. Allow IAM changes to propagate.

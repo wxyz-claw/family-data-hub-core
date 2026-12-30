@@ -9,6 +9,11 @@ Firestore database on [Cloud Run](docs/cloud-run.md). Each instance serves one
 trusted owner. Read and publication credentials are separate. MCP exposes
 four read-only tools. The service persists snapshots in the store you select.
 
+A [live Cloud Run test](docs/cloud-run.md#what-the-live-test-verified) verified
+HTTP publication to Firestore and queries through the official MCP client on
+the first revision. Traffic moved to a second revision. The post-switch query,
+rollback and browser OAuth remain unverified in that deployment.
+
 For browser-assisted sign-in, choose one reader per client configuration.
 Both options expose the four read tools and keep uploads on the IAM-protected
 service.
